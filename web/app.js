@@ -27,6 +27,7 @@ import { queueSave, clearDrafts, loadDraft, installAutosave, newPageId } from '.
 import { applyLayout, bindPanelSheet } from './panels.mjs';
 import { bindSlotZoom, syncSlotZoom, syncSlotZoomSoon } from './slot-zoom.mjs';
 import { bindAutoUI } from './auto-mode.mjs';
+import { CHARS_PER_PAGE } from './lib/auto.mjs';
 import { bindInboxUI } from './inbox.mjs';
 
 /**
@@ -2150,7 +2151,11 @@ async function runMatch() {
     renderMatchResults(res.results);
     if (res.results[0]) {
       await selectTemplate(res.results[0].id);
-      toast(`已载入最匹配的分镜：${res.results[0].name}`);
+      // 一整章贴进剧情框：规则匹配只排一页，提醒一句整章该走「分镜自动」（AI 关着时那个开关不在，就不提）
+      const pages = pagesOfText(res.analysis);
+      toast(pages > 1 && document.body.dataset.ai !== 'off' && $('#autoSeg')
+        ? `已载入最匹配的分镜：${res.results[0].name}。这段约 ${pages} 页的量，整章请用顶栏「自动 → 分镜自动」`
+        : `已载入最匹配的分镜：${res.results[0].name}`);
     }
   } catch (e) {
     toast('匹配失败：' + e.message);
@@ -2166,11 +2171,18 @@ function renderIntentChips(a) {
   const bits = a.intents.slice(0, 4).map((it, i) =>
     `<span class="chip ${i === 0 ? 'hot' : ''}"><span>${it.zh}</span> ${(it.conf * 100).toFixed(0)}%</span>`);
   bits.push(`<span class="chip">约 ${a.panelTarget} 格</span>`);
+  const pages = pagesOfText(a);
+  if (pages > 1) bits.push(`<span class="chip warn" title="一页放不下这么多字：整章分镜请用顶栏「自动 → 分镜自动」">全文约 ${pages} 页的量</span>`);
   if (a.cultureHint) bits.push(`<span class="chip">${CULTURE_ZH[a.cultureHint]}</span>`);
   if (a.pace === 'fast') bits.push('<span class="chip">快节奏</span>');
   if (a.pace === 'slow') bits.push('<span class="chip">慢节奏</span>');
   box.innerHTML = bits.join('');
   $('#analyzeHint').textContent = '规则引擎·已识别';
+}
+
+/** 这段剧情大约是几页的量（和全自动估页数同一个口径：一页约 CHARS_PER_PAGE 字） */
+function pagesOfText(a) {
+  return Math.max(1, Math.ceil((a?.chars || 0) / CHARS_PER_PAGE));
 }
 
 function renderMatchResults(results) {

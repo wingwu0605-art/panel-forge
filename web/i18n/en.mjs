@@ -1945,5 +1945,8 @@ export default {
 "中式 / 国风":"Chinese / Chinese style",
 "通用 / 跨界":"Universal / crossover",
 "只看精选":"Curated only",
-"点开任意一套即可在编辑器里使用。精选是手做的版式；扩展是按日漫、韩漫条漫、国风、通用各自的分镜规律生成、逐套体检过的版式。":"Open any template to use it in the editor. Curated ones are hand-made; extended ones are generated from the paneling conventions of Japanese manga, Korean webtoons, Chinese-style comics and universal layouts, and every one is checked."
+"点开任意一套即可在编辑器里使用。精选是手做的版式；扩展是按日漫、韩漫条漫、国风、通用各自的分镜规律生成、逐套体检过的版式。":"Open any template to use it in the editor. Curated ones are hand-made; extended ones are generated from the paneling conventions of Japanese manga, Korean webtoons, Chinese-style comics and universal layouts, and every one is checked.",
+"全文约 {#0} 页的量":"About {0} pages of text",
+"一页放不下这么多字：整章分镜请用顶栏「自动 → 分镜自动」":"Too much text for one page: for a whole chapter use Auto → Auto storyboard in the top bar",
+"已载入最匹配的分镜：{0}。这段约 {#1} 页的量，整章请用顶栏「自动 → 分镜自动」":"Loaded the best-matching layout: {0}. This text is about {1} pages long; for a whole chapter use Auto → Auto storyboard in the top bar"
 };

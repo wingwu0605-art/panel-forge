@@ -792,6 +792,7 @@ input[type=range]::-moz-range-thumb{
 .chips:empty{display:none}
 .chip{font-size:12px;padding:3px 10px;border-radius:var(--r-pill);background:var(--fill-2);color:var(--label-2);font-weight:500}
 .chip.hot{color:var(--tint);background:var(--tint-soft)}
+.chip.warn{color:var(--orange-ink);background:color-mix(in srgb,var(--orange) 12%,transparent);cursor:help}
 .results{
   margin-top:12px;display:flex;flex-direction:column;
   background:var(--surface-2);border-radius:var(--r-md);overflow:hidden;

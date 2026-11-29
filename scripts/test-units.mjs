@@ -450,6 +450,53 @@ console.log('\n扩展模板库：数量 / 几何 / 不重复 / 可复现 / 名�
   ok('匹配结果有多样性（同类同格数的扩展模板最多 2 套）', Object.values(fam).every((v) => v <= 2), JSON.stringify(fam));
 }
 
+console.log('\n长篇原文（一整章小说）：格数不误读 / 分页均匀不丢字 / 西幻不当成江湖');
+{
+  const M = await import('../lib/matcher.mjs');
+  const P = M.explicitPanelCount;
+  // 写了「要几格」的各种说法都要认出来；小说正文里当量词用的「格」都不算
+  const asks = [
+    ['雨夜屋顶决斗，分成6格。', 6], ['分6格', 6], ['画成 8 格的条漫', 8], ['分成６格', 6], ['分成十二格', 12],
+    ['六格漫画：猫和老鼠', 6], ['九宫格的日常', 9], ['4 panels, rooftop duel', 4], ['4コマ漫画で', 4], ['6칸 웹툰', 6],
+    ['一共五格，节奏慢一点', 5], ['做成一格大图', 1], ['早上起床发现袜子穿反了，出门踩到水坑。四格。', 4],
+    ['第一格他拔刀，第二格敌人偷袭，第三格反手一刀，第四格僵持。', 4],
+  ];
+  const wrong = asks.filter(([t, n]) => P(t) !== n).map(([t, n]) => `${t}→${P(t)}≠${n}`);
+  ok('写了格数的说法都认得（阿拉伯数字 / 汉字 / 第N格逐格写 / 九宫格 / 外文）', wrong.length === 0, wrong.join('；'));
+  const prose = ['窗棂把橘光切成一格一格的。', '秒针往回退了一格。', '电量只剩一格，他还在等电话。', '一格又一格地数过去', '第3格放大一点', '1080p 的宽屏，城市夜景'];
+  const misread = prose.filter((t) => P(t) !== null);
+  ok('小说里的「一格一格」「退了一格」「只剩一格」不当成要几格', misread.length === 0, misread.join('；'));
+  ok('逐格写「第四格」不会被当成要四格漫画', !M.analyzePlot('第一格他拔刀，第二格敌人偷袭，第三格反手一刀，第四格僵持。').directives.some((d) => d.key === 'square'));
+
+  // 一章西幻小说（Windows 换行、标题、长段落、量词「格」都有）
+  const para = [
+    '第一章　雾港与铜钟',
+    '黄昏的钟声敲到第五下，港城的雾已经漫过了码头的石阶。炼金工坊的烟囱还在冒烟，鹅卵石路上积着一层湿亮的煤灰，圣堂那边飘来蜂蜡和乳香的味道。',
+    '少年把药包揣进怀里，沿着墙根往家走。他数过柜台上的每一枚便士，数得很慢，怕人家以为他不老实。',
+    '雨水顺着屋檐一格一格地往下滴，他抬头看了一眼，钟楼上的指针往回退了一格，又慢慢走了回去。',
+    '酒馆的门轴吱呀一响，麦酒和湿羊毛的热气扑出来。掌柜坐在高凳上抬了抬下巴，算是打过招呼。',
+    '“我在水沟边捡的，”他把怀表放在柜台上，“丢的人该急了。”掌柜没接话，从柜台底下抽出一块干净的粗布。',
+    '他推门出去的时候，雾忽然浓了起来，墙上出现一道道规整的刻痕，像是有人拿界尺量着划出来的。',
+  ];
+  const chapter = Array.from({ length: 6 }, (_, k) => para.map((x) => x.replace('第五下', `第${'五六七八九十'[k]}下`)).join('\r\n')).join('\r\n');
+  const a = M.analyzePlot(chapter);
+  ok('整章原文：不会因为「一格一格」「退了一格」被当成要 1 格', !a.explicitPanel && a.panelTarget >= 10, `chars=${a.chars} target=${a.panelTarget} explicit=${a.explicitPanel}`);
+  ok('西幻（炼金工坊 / 圣堂 / 酒馆 / 便士）认成异世界，不是古代江湖', a.sceneHint === 'fantasy' && a.cultureHint !== 'cn', `${a.sceneHint} · ${a.cultureHint}`);
+  const flat = (x) => x.replace(/\s+/g, '');
+  const est = estimateLayout(chapter);
+  const pages = splitTextIntoPages(chapter, est.pages);
+  const lens = pages.map((x) => flat(x).length);
+  ok('整章分页：每页都有字，页与页字数差不多（以前越往后越长，后半几页是空的）',
+    pages.length === est.pages && lens.every((n) => n > 0) && Math.max(...lens) / Math.min(...lens) < 1.6, `${est.pages} 页：${lens.join('/')}`);
+  ok('整章分页：一个字不丢、顺序不乱', flat(pages.join('')) === flat(chapter));
+  const story = M.planStory(chapter, { maxPages: 5 });
+  ok('planStory 多页：最后一段不会被丢掉', flat(story.pages.map((x) => x.segment).join('')) === flat(chapter), `${story.pages.length} 页`);
+  let coreOk = true, coreMsg = '';
+  try { const r = M.matchTemplates(chapter, { culture: 'core', limit: 3 }); coreOk = r.results.length > 0 && r.results.every((x) => x.culture === 'core'); coreMsg = r.results.map((x) => x.id).join(' '); }
+  catch (e) { coreOk = false; coreMsg = e.message; }
+  ok('culture=core 匹配不崩（以前读通用画风包的 .zh 直接报错）', coreOk, coreMsg);
+}
+
 console.log(`\n${fail ? '❌' : '✅'}  ${pass} 通过 / ${fail} 失败`);
 
 

@@ -1945,5 +1945,8 @@ export default {
 "中式 / 国风":"Tiongkok / gaya Tiongkok",
 "通用 / 跨界":"Umum / lintas gaya",
 "只看精选":"Hanya pilihan",
-"点开任意一套即可在编辑器里使用。精选是手做的版式；扩展是按日漫、韩漫条漫、国风、通用各自的分镜规律生成、逐套体检过的版式。":"Buka templat mana pun untuk memakainya di editor. Pilihan dibuat dengan tangan; tambahan dibuat dari kaidah panel manga Jepang, webtoon Korea, komik gaya Tiongkok, dan tata letak umum, dan setiap templat sudah diperiksa."
+"点开任意一套即可在编辑器里使用。精选是手做的版式；扩展是按日漫、韩漫条漫、国风、通用各自的分镜规律生成、逐套体检过的版式。":"Buka templat mana pun untuk memakainya di editor. Pilihan dibuat dengan tangan; tambahan dibuat dari kaidah panel manga Jepang, webtoon Korea, komik gaya Tiongkok, dan tata letak umum, dan setiap templat sudah diperiksa.",
+"全文约 {#0} 页的量":"Sekitar {0} halaman teks",
+"一页放不下这么多字：整章分镜请用顶栏「自动 → 分镜自动」":"Terlalu banyak teks untuk satu halaman: untuk satu bab penuh pakai Otomatis → Papan cerita otomatis di bilah atas",
+"已载入最匹配的分镜：{0}。这段约 {#1} 页的量，整章请用顶栏「自动 → 分镜自动」":"Tata letak paling cocok dimuat: {0}. Teks ini sekitar {1} halaman; untuk satu bab penuh pakai Otomatis → Papan cerita otomatis di bilah atas"
 };

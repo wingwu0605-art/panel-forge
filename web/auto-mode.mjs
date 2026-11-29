@@ -336,12 +336,14 @@ async function autoRun() {
     : '▶ 全自动开始（' + (mode === 'full' ? '真正全自动' : '分镜自动') + '）：' + est.pages + ' 页', 'start');
 
   try {
-    const pageTexts = splitTextIntoPages(text, est.pages);
-    autoLog('① 全文 ' + est.chars + ' 字 → 切成 ' + est.pages + ' 页（每页约 ' + Math.round(est.chars / est.pages) + ' 字）');
+    // 每页都分到原文才排（切不出那么多句子的极短文本，页数照实际来；以前空页会拿整篇原文重切一遍）
+    const pageTexts = splitTextIntoPages(text, est.pages).filter(Boolean);
+    const pageCount = pageTexts.length;
+    autoLog('① 全文 ' + est.chars + ' 字 → 切成 ' + pageCount + ' 页（每页约 ' + Math.round(est.chars / pageCount) + ' 字）');
 
-    for (let i = 0; i < est.pages; i++) {
+    for (let i = 0; i < pageCount; i++) {
       if (state.autoStop) break;
-      const pageText = pageTexts[i] || '';
+      const pageText = pageTexts[i];
       autoLog('② 第 ' + (i + 1) + ' 页：挑版式 + 切格…');
       let decided = false;
       if (i === 0) {
@@ -368,7 +370,7 @@ async function autoRun() {
       autoLog('③ 第 ' + (i + 1) + ' 页：把这一页的原文切成每格…');
       try {
         const cut = await app.api.aiSplit({
-          plot: pageText || text,
+          plot: pageText,
           templateId: state.tpl.id,
           pageWidth: state.exportWidth,
           characterSheet: state.charSheet,
@@ -378,7 +380,7 @@ async function autoRun() {
       } catch (e) {
         autoLog('   · AI 切分没成（' + String(e.message).slice(0, 160) + '），改用规则切分');
         try {
-          const rp = await app.api.plan({ plot: pageText || text, templateId: state.tpl.id, pageWidth: state.exportWidth });
+          const rp = await app.api.plan({ plot: pageText, templateId: state.tpl.id, pageWidth: state.exportWidth });
           if (rp?.plan) adoptAutoPlan(rp.plan, pageText);
         } catch { /* ignore */ }
       }

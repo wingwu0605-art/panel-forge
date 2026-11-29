@@ -194,8 +194,8 @@ curl -o panel.svg "http://127.0.0.1:7311/api/templates/jp-shonen-3tier/svg?width
 ```json
 {
   "engine": { "type": "local-rules", "version": "2.0" },
-  "stats": { "intents": 26, "keywords": 1150, "beats": 113, "roles": 22, "scenes": 7, "sceneWords": 86,
-             "tones": 8, "toneWords": 51, "directives": 6, "dirWords": 37, "negators": 10, "total": 1459 },
+  "stats": { "intents": 26, "keywords": 1150, "beats": 113, "roles": 22, "scenes": 7, "sceneWords": 102,
+             "tones": 8, "toneWords": 51, "directives": 6, "dirWords": 37, "negators": 10, "total": 1475 },
   "weights": { "default": { "intent": 0.25, "tags": 0.12, "beats": 0.26, "panels": 0.13,
                             "culture": 0.10, "ratio": 0.05, "pace": 0.03, "tone": 0.06 }, "…": "…" },
   "keywordWeight": { "len1": 0.5, "len2": 1.0, "len3": 1.35, "len4plus": 1.6, "repeatCap": 3,
