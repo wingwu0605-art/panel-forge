@@ -18,6 +18,7 @@ import { store, KEYS } from './storage.mjs';
 import { toast } from './ui.mjs';
 import { openModal, sheet } from './dialogs.mjs';
 import { activeCharPayload } from './refs.mjs';
+import { storyUnits } from './lib/board.mjs';
 import { estimateLayout, splitTextIntoPages, buildAutoSteps, imageQueueForPage, imageQueueAll, estimateCostHint } from './lib/auto.mjs';
 import { app } from './ctx.mjs';
 import { PURE } from './env.mjs';
@@ -221,14 +222,8 @@ async function runImageQueue(queue, scopeLabel = '') {
 /** 全自动：把一份 plan 装进当前页（aiPlan 优先，其次 state.plan.pages[0]） */
 function adoptAutoPlan(plan, segment) {
   if (!plan) return;
-  if (state.aiPlan && state.aiPlan.template?.id === state.tpl?.id) state.aiPlan = plan;
-  else {
-    state.plan = {
-      pages: [{ pageIndex: state.pageIdx + 1, segment: segment || '', analysis: null, templateScore: null, plan }],
-    };
-  }
-  app.renderScript();
-  app.renderSlotPanel();
+  // 这一页的分镜表 + 这一页自己的原文一起记下：换页再回来照原样显示（以前按剧情框重算，几页全变成同一份）
+  app.installPlan(plan, { ai: plan.panels?.some((p) => p.beatId === 'ai'), segment });
 }
 
 /**
@@ -341,31 +336,33 @@ async function autoRun() {
     const pageCount = pageTexts.length;
     autoLog('① 全文 ' + est.chars + ' 字 → 切成 ' + pageCount + ' 页（每页约 ' + Math.round(est.chars / pageCount) + ' 字）');
 
+    // 每一页按自己那段原文挑版式（以前只给第 1 页挑，后面的页全抄第 1 页那套）：
+    // 画风 / 阅读方向 / 画幅第 1 页定下来全书跟着走；这一章用过的不再用；和上一页同骨架的扣分
+    // 规则引擎连着几千套模板，用到才加载（别拖慢首屏）
+    const { chapterContext, pickPageTemplate, notePagePick } = await import('./lib/matcher.mjs');
+    const pickCtx = chapterContext(text, {
+      culture: $('#culture')?.value || 'all',
+      ratio: $('#ratio')?.value || 'auto',
+      genre: $('#genre')?.value || 'all',
+    });
+
     for (let i = 0; i < pageCount; i++) {
       if (state.autoStop) break;
       const pageText = pageTexts[i];
       autoLog('② 第 ' + (i + 1) + ' 页：挑版式 + 切格…');
-      let decided = false;
+      const pick = pickPageTemplate(pageText, pickCtx);
+      notePagePick(pickCtx, pick);
+      // 章节 / 场景标题不进格子，拿来给这一页起名
+      const title = storyUnits(pageText).titles.slice(-1)[0];
+      const name = title ? title.replace(/\s+/g, ' ').slice(0, 24) : undefined;
       if (i === 0) {
-        try {
-          const res = await app.api.match({
-            plot: pageText,
-            culture: $('#culture')?.value || 'all',
-            genre: $('#genre')?.value || 'all',
-            ratio: $('#ratio')?.value || 'auto',
-            limit: 6,
-          });
-          const top = res?.results?.[0];
-          if (top?.id) {
-            await app.selectTemplate(top.id);
-            autoLog('   · 选到「' + top.name + '」（' + top.panels + ' 格）', 'ok');
-            decided = true;
-          }
-        } catch { /* ignore */ }
+        await app.selectTemplate(pick.id, { segment: pageText, plan: null });
+        if (name && state.pages[state.pageIdx]) { state.pages[state.pageIdx].name = name; app.renderPageTabs(); }
       } else {
-        await app.addPage();
+        await app.addPage({ tplId: pick.id, segment: pageText, name, silent: true });
       }
-      if (!decided && i === 0 && !state.tpl) throw new Error('还没有可用的版式');
+      if (!state.tpl) throw new Error('还没有可用的版式');
+      autoLog('   · 选到「' + pick.name + '」（' + pick.panels + ' 格）：' + pick.why, 'ok');
 
       autoLog('③ 第 ' + (i + 1) + ' 页：把这一页的原文切成每格…');
       try {

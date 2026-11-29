@@ -1948,5 +1948,14 @@ export default {
 "点开任意一套即可在编辑器里使用。精选是手做的版式；扩展是按日漫、韩漫条漫、国风、通用各自的分镜规律生成、逐套体检过的版式。":"Buka templat mana pun untuk memakainya di editor. Pilihan dibuat dengan tangan; tambahan dibuat dari kaidah panel manga Jepang, webtoon Korea, komik gaya Tiongkok, dan tata letak umum, dan setiap templat sudah diperiksa.",
 "全文约 {#0} 页的量":"Sekitar {0} halaman teks",
 "一页放不下这么多字：整章分镜请用顶栏「自动 → 分镜自动」":"Terlalu banyak teks untuk satu halaman: untuk satu bab penuh pakai Otomatis → Papan cerita otomatis di bilah atas",
-"已载入最匹配的分镜：{0}。这段约 {#1} 页的量，整章请用顶栏「自动 → 分镜自动」":"Tata letak paling cocok dimuat: {0}. Teks ini sekitar {1} halaman; untuk satu bab penuh pakai Otomatis → Papan cerita otomatis di bilah atas"
+"已载入最匹配的分镜：{0}。这段约 {#1} 页的量，整章请用顶栏「自动 → 分镜自动」":"Tata letak paling cocok dimuat: {0}. Teks ini sekitar {1} halaman; untuk satu bab penuh pakai Otomatis → Papan cerita otomatis di bilah atas",
+"环境交代":"Membangun suasana",
+"突发":"Kejadian mendadak",
+"对白":"Dialog",
+"细节":"Detail",
+"叙述":"Narasi",
+"选到「{0}」（{#1} 格）：这一页 {#2} 个镜头 → 想要约 {#3} 格":"Dipilih “{0}” ({1} panel): halaman ini punya {2} adegan → target sekitar {3} panel",
+"选了 {#0} 格":"memilih {0} panel",
+"选了 {#0} 格（{#1} 格留给无字的反应 / 停顿）":"memilih {0} panel ({1} untuk reaksi / jeda tanpa teks)",
+"原文落格 {#0}%":"kecocokan teks ke panel {0}%"
 };

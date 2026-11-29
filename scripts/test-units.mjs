@@ -497,6 +497,68 @@ console.log('\n长篇原文（一整章小说）：格数不误读 / 分页均�
   ok('culture=core 匹配不崩（以前读通用画风包的 .zh 直接报错）', coreOk, coreMsg);
 }
 
+console.log('\n规则分镜：标题不进格 / 按景别和大小落格 / 每页按自己那段挑版式 / 格号不出格');
+{
+  const B = await import('../lib/board.mjs');
+  const M = await import('../lib/matcher.mjs');
+  const L = await import('../lib/library.mjs');
+  const flat = (x) => x.replace(/[\s“”"「」，。、；！？：]/g, '');
+
+  const su = B.storyUnits('第三章　夜雨\r\n场景二　旧仓库\r\n雨下了一整夜。“你来了，”她说，“我等你很久了。”他没有回答。');
+  ok('章节 / 场景标题不当剧情：拿出来单放', su.titles.length === 2 && !su.units.some((u) => /第三章|场景二/.test(u.text)), su.titles.join(' / '));
+  ok('引号里的句号不切：一句对白是一个镜头', su.units.some((u) => u.kind === 'dialogue' && u.text.includes('我等你很久了')), su.units.map((u) => u.kind + ':' + u.text).join(' | '));
+
+  // 冲击大格要拿到「突发」那一句，不是谁排在第几就塞谁
+  const tpl = L.getTemplate('jp-shonen-3tier');
+  const big = [...tpl.slots].sort((a, b) => b.area - a.area)[0];
+  const text = '清晨的街道很安静，石板路上还留着夜里的雨水。他推开店门，把招牌挂了出去。忽然，一声巨响！他愣在原地，手里的抹布掉在地上。远处升起一股黑烟。';
+  const plan = M.buildPlan(tpl, M.analyzePlot(text), { plot: text });
+  const bigPanel = plan.panels.find((p) => p.id === big.id);
+  ok('最大的那格拿到「忽然，一声巨响！」（突发进大格）', /巨响/.test(bigPanel.content), `${big.role} ${big.area}% ← ${bigPanel.content}`);
+  ok('规则分镜不丢字、不改顺序、不编造', flat(plan.panels.slice().sort((a, b) => a.order - b.order).map((p) => p.content).join('')) === flat(text));
+  ok('每格的节拍按原文叫（环境交代 / 动作 / 突发…），不拿戏路套话', plan.panels.filter((p) => p.content).every((p) => Object.values(B.KINDS).some((k) => k.zh === p.beat)),
+    plan.panels.map((p) => p.beat).join(' / '));
+  const lens = plan.panels.map((p) => [...p.content].length).filter(Boolean);
+  ok('不会把多出来的字全倒进最后一格', Math.max(...lens) <= 3 * (lens.reduce((a, b) => a + b, 0) / lens.length), lens.join('/'));
+
+  // 一章分成好几页：每页按自己那段挑版式，整章不重样、阅读方向和画幅一致
+  const para = ['黄昏的钟声敲到第五下，港城的雾已经漫过了码头的石阶。炼金工坊的烟囱还在冒烟，鹅卵石路上积着一层湿亮的煤灰。',
+    '少年把药包揣进怀里，沿着墙根往家走。他数过柜台上的每一枚便士，数得很慢。',
+    '酒馆的门轴吱呀一响，麦酒和湿羊毛的热气扑出来。掌柜抬了抬下巴，算是打过招呼。',
+    '“我在水沟边捡的，”他把怀表放在柜台上，“丢的人该急了。”掌柜没接话。',
+    '他推门出去的时候，雾忽然浓了起来！墙上出现一道道规整的刻痕。他愣住了。'];
+  const chapter = Array.from({ length: 5 }, (_, k) => para.map((x) => x.replace('第五下', `第${'五六七八九'[k]}下`)).join('\n')).join('\n');
+  const pagesText = splitTextIntoPages(chapter, estimateLayout(chapter).pages).filter(Boolean);
+  const ctx = M.chapterContext(chapter, {});
+  const picks = pagesText.map((t) => { const p = M.pickPageTemplate(t, ctx); M.notePagePick(ctx, p); return p; });
+  ok('每页都单独挑版式，整章不重样', new Set(picks.map((p) => p.id)).size === picks.length, picks.map((p) => p.id).join(' '));
+  ok('整章阅读方向 / 画幅一致', new Set(picks.map((p) => p.reading)).size === 1 && new Set(picks.map((p) => p.ratio)).size === 1,
+    `${[...new Set(picks.map((p) => p.reading))]} · ${[...new Set(picks.map((p) => p.ratio))]}`);
+  ok('连着两页不是同一种骨架', picks.every((p, i) => !i || L.getTemplate(p.id).name.split('·')[1] !== L.getTemplate(picks[i - 1].id).name.split('·')[1] || !L.getTemplate(p.id).generated),
+    picks.map((p) => L.getTemplate(p.id).name.split('·')[1]).join(' / '));
+  const story = M.planStory(chapter, { maxPages: 4 });
+  ok('planStory 每页的格子都有原文（以前没把这一段传进去，全是空的）', story.pages.every((pg) => pg.plan.panels.filter((x) => x.content).length >= Math.min(3, pg.plan.panels.length)),
+    story.pages.map((pg) => pg.plan.panels.filter((x) => x.content).length + '/' + pg.plan.panels.length).join(' '));
+
+  // 格子 id 不能撞（插入格曾经全叫 p1）；格号 / 景别标签画在自己格子里（斜切格以前会画进邻格）
+  const dupIds = L.TEMPLATES.filter((t) => new Set(t.slots.map((x) => x.id)).size !== t.slots.length);
+  ok('全库没有两个格子同 id', dupIds.length === 0, dupIds.slice(0, 3).map((t) => t.id).join(' '));
+  const { renderTemplateSVG } = await import('../lib/svg.mjs');
+  const inside = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  const slanted = L.TEMPLATES.filter((t) => t.page.kind === 'page' && t.slots.some((x) => x.poly.length === 4 && x.poly[0][0] !== x.poly[3][0])).slice(0, 400);
+  let outB = 0, outL = 0;
+  for (const t of slanted) {
+    const svg = renderTemplateSVG(t, { width: t.page.w, showNumbers: true, showRoles: true });
+    const S = [...t.slots].sort((a, b) => (a.over === b.over ? a.order - b.order : a.over ? 1 : -1));
+    [...svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)].forEach((m, i) => { if (!inside([+m[1], +m[2]], S[i].poly)) outB++; });
+    for (const m of svg.matchAll(/class="slot-label-bg" data-pad="[\d.]+" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)) {
+      const [x, y, w, h] = [+m[1], +m[2], +m[3], +m[4]];
+      if (!S.some((sl) => [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].every((c) => inside(c, sl.poly)))) outL++;
+    }
+  }
+  ok(`斜切格的格号和景别标签都画在自己格子里（抽 ${slanted.length} 套斜切模板）`, outB === 0 && outL === 0, `格号出格 ${outB} · 标签压线 ${outL}`);
+}
+
 console.log(`\n${fail ? '❌' : '✅'}  ${pass} 通过 / ${fail} 失败`);
 
 

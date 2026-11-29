@@ -22,6 +22,7 @@ export const state = {
   hoverId: null,
   plan: null,         // 规则引擎给的分镜表
   aiPlan: null,       // AI 导演给的分镜表（优先）
+  pageSegment: null,  // 这一页自己的原文（全自动按页切出来的那段）；null = 用剧情框里的字
   aiDecision: null,
   llm: { protocol: 'openai', baseUrl: '', apiKey: '', model: '' },
   charSheet: '',

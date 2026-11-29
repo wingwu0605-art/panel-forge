@@ -20,7 +20,7 @@ import { createServer } from 'node:net';
 import http from 'node:http';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = join(ROOT, 'out', 'shots');
@@ -3184,6 +3184,83 @@ const scenarios = [
       check('docx 这类读不了的格式会明确说清楚',
         /读不了|另存/.test(out.docReject), out.docReject);
       await shot('inbox');
+    },
+  },
+
+  {
+    name: 'auto-multipage',
+    title: '㉝ 分镜自动多页：每页按自己那段挑版式 / 翻回来还是那一页的分镜 / 章节标题当页名',
+    async run(page, shot, { check }) {
+      await page.viewport(1400, 980);
+      await page.goto('/?fresh=1&mode=pure');
+      await page.ready();
+      // 自造的一章（Windows 换行 + 章节标题 + 长段落），不用任何真人原稿
+      const para = [
+        '黄昏的钟声敲到第五下，港城的雾已经漫过了码头的石阶。炼金工坊的烟囱还在冒烟，鹅卵石路上积着一层湿亮的煤灰，圣堂那边飘来蜂蜡和乳香的味道。',
+        '少年把药包揣进怀里，沿着墙根往家走。他数过柜台上的每一枚便士，数得很慢，怕人家以为他不老实。',
+        '酒馆的门轴吱呀一响，麦酒和湿羊毛的热气扑出来。掌柜坐在高凳上抬了抬下巴，算是打过招呼。',
+        '“我在水沟边捡的，”他把怀表放在柜台上，“丢的人该急了。”掌柜没接话，从柜台底下抽出一块干净的粗布。',
+        '他推门出去的时候，雾忽然浓了起来，墙上出现一道道规整的刻痕，像是有人拿界尺量着划出来的。',
+      ];
+      const TEXT = '第一章　雾港与铜钟\r\n' + [0, 1, 2].map((k) => para.map((x) => x.replace('第五下', `第${'五六七'[k]}下`)).join('\r\n')).join('\r\n');
+      // 每一页挑一段「只有这一页有」的 10 个字，用来认分镜表是不是这一页自己的
+      const A = await import(pathToFileURL(join(ROOT, 'lib/auto.mjs')).href);
+      const norm = (t) => t.replace(/第一章\s*雾港与铜钟/, '').replace(/[“”，。、\s]/g, '');
+      const pagesText = A.splitTextIntoPages(TEXT, A.estimateLayout(TEXT).pages).filter(Boolean).map(norm);
+      const expect = pagesText.map((t, i) => {
+        for (let k = 0; k + 10 <= t.length; k++) {
+          const w = t.slice(k, k + 10);
+          if (pagesText.every((o, j) => j === i || !o.includes(w))) return w;
+        }
+        return t.slice(0, 10);
+      });
+
+      const out = await page.evaluate(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const api = window.__pfApi();
+        // 模型「断网」：每一页都落到规则分镜（要验的就是规则怎么分）
+        api.aiSplit = async () => { throw new Error('mock 断网'); };
+        window.__pfAutoSet('story');
+        await wait(200);
+        document.querySelector('#autoText').value = ${JSON.stringify(TEXT)};
+        document.querySelector('#btnAutoStart').click();
+        for (let i = 0; i < 50 && !document.querySelector('#dangerSheet')?.open; i++) await wait(100);
+        const ack = document.querySelector('#dangerAck');
+        if (ack) { ack.checked = true; ack.dispatchEvent(new Event('change', { bubbles: true })); }
+        document.querySelector('#dangerGo').click();
+        for (let i = 0; i < 400; i++) {
+          if ([...document.querySelectorAll('#autoLog .al-row')].some((r) => /自动结束|已停止|中断/.test(r.textContent))) break;
+          await wait(100);
+        }
+        const log = [...document.querySelectorAll('#autoLog .al-row')].map((r) => r.textContent);
+        const tabs = () => [...document.querySelectorAll('#pageTabs .pb-tab')];
+        const pages = tabs().map((b) => ({ name: b.textContent.replace(/\\s+/g, ' ').trim(), tpl: (b.title.split(' · ')[1] || '').trim() }));
+        const readings = [];
+        for (const p of pages) readings.push((await api.template(p.tpl))?.reading);
+        document.querySelector('#tabs [data-tab="script"]')?.click();
+        const script = [];
+        for (const i of [0, 1, pages.length - 1]) {
+          tabs()[i]?.click();
+          await wait(900);
+          script.push([...document.querySelectorAll('#scriptList .sc-card')].map((c) => c.textContent).join(' ').replace(/[“”，。、\\s]/g, ''));
+        }
+        window.__pfAutoSet('off');
+        return { log, pages, readings, script };
+      })()`);
+
+      const picks = out.log.filter((x) => /选到「/.test(x));
+      check('分镜自动跑完，每一页都单独挑了版式', out.pages.length >= 3 && picks.length === out.pages.length,
+        `${out.pages.length} 页 · ${picks.length} 次挑版式 · ${out.log.slice(-1)[0] || ''}`);
+      check('连着的页不是同一套模板（整章都不重样）', new Set(out.pages.map((p) => p.tpl)).size === out.pages.length,
+        out.pages.map((p) => p.tpl).join(' '));
+      check('全章阅读方向一致（不会一页右起一页左起）', new Set(out.readings).size === 1, out.readings.join(' '));
+      check('挑版式的理由写进日志（几个镜头 → 几格）', picks.every((x) => /个镜头 → 想要约 \d+ 格/.test(x)), picks[0] || '');
+      check('章节标题不进格子，拿来当第 1 页的名字', /第一章 雾港与铜钟/.test(out.pages[0]?.name || '') && !out.script[0].includes('雾港与铜钟'), out.pages[0]?.name);
+      const lastI = out.pages.length - 1;
+      check('翻回第 1 页：分镜表是第 1 页自己的原文（以前按剧情框重算，几页全一样）', out.script[0].includes(expect[0]), expect[0]);
+      check('第 2 页、最后一页也各是各的', out.script[1].includes(expect[1]) && !out.script[1].includes(expect[0]) && out.script[2].includes(expect[lastI])
+        && !out.script[2].includes(expect[1]), `${expect[1]} · ${expect[lastI]}`);
+      await shot('auto-multipage');
     },
   },
 

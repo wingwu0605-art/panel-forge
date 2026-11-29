@@ -22,8 +22,14 @@ for (const t of TEMPLATES) {
   }
   if (!t.intents.length) issues.push('[无意图标签]');
   if (!t.tags.length) issues.push('[无题材标签]');
-  const dupRole = new Map();
-  for (const s of t.slots) dupRole.set(s.role, (dupRole.get(s.role) || 0) + 1);
+  // 格子 id 不能撞：图片 / 台词 / 分镜都按 id 存（插入格曾经全叫 p1，往插入格放图第 1 格也跟着变）
+  const seenId = new Set();
+  for (const s of t.slots) {
+    if (seenId.has(s.id)) issues.push(`[格子 id 重复] ${s.id}`);
+    seenId.add(s.id);
+  }
+  const seenOrder = new Set(t.slots.map((s) => s.order));
+  if (seenOrder.size !== t.slots.length) issues.push('[阅读顺序重复]');
 
   if (issues.length) {
     totalIssues += issues.length;
@@ -40,7 +46,7 @@ for (const t of TEMPLATES) panelHist[t.slots.length] = (panelHist[t.slots.length
 console.log('格数分布:', JSON.stringify(panelHist));
 
 if (!rows.length) {
-  console.log('✅ 全部通过（无重叠 / 无出界 / 无过小格）');
+  console.log('✅ 全部通过（无重叠 / 无出界 / 无过小格 / 格子 id 不重复）');
 } else {
   console.log(`⚠️  ${rows.length} 个模板有问题（共 ${totalIssues} 条）:`);
   for (const r of rows) {

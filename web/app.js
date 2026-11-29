@@ -257,7 +257,7 @@ async function init() {
       state.pages = draft.pages;
       state.pageIdx = Math.min(draft.pageIdx || 0, draft.pages.length - 1);
       const pg = state.pages[state.pageIdx];
-      if (pg?.tplId) await selectTemplate(pg.tplId, { keepImages: false });
+      if (pg?.tplId) await selectTemplate(pg.tplId, { keepImages: false, plan: pg.plan || null, segment: pg.segment || null });
       // 这一页改过画幅就重排回来（草稿里存的是 {w,h,mode}）
       if (pg?.size) {
         state.tpl = deriveTpl(state.tplBase, pg.size.w, pg.size.h, pg.size.mode || 'stretch');
@@ -563,7 +563,10 @@ async function selectTemplate(id, opts = {}) {
   state.tplBase = JSON.parse(JSON.stringify(tpl));   // 画幅重排的基准，之后不再动
   state.pageSize = null;
   state.pageEnter = true;
-  if (state.aiPlan && state.aiPlan.template?.id !== tpl.id) { state.aiPlan = null; state.aiDecision = null; }
+  // 换页 / 恢复草稿（opts 里带 plan）：分镜表只认那一页自己的，别把上一页的 AI 结果带过来
+  const restoring = Object.prototype.hasOwnProperty.call(opts, 'plan');
+  if (restoring || (state.aiPlan && state.aiPlan.template?.id !== tpl.id)) { state.aiPlan = null; state.aiDecision = null; }
+  if (Object.prototype.hasOwnProperty.call(opts, 'segment')) state.pageSegment = opts.segment || null;
   if (!moving) state.bubbles = [];
   state.selBubble = null;
   resetHistory();
@@ -584,7 +587,8 @@ async function selectTemplate(id, opts = {}) {
   syncSizeUI();
   renderBubbles();
   for (const [id, el] of tplCards) el.classList.toggle('on', id === tpl.id);
-  refreshScript();
+  if (restoring && opts.plan?.plan?.template?.id === tpl.id) installPlan(opts.plan.plan, { ai: opts.plan.ai });
+  else refreshScript();
 }
 
 function readOrderText(r) {
@@ -1543,7 +1547,7 @@ function bindUI() {
     const b = ev.target.closest('.pb-tab');
     if (b) { ev.preventDefault(); renamePage(Number(b.dataset.i)); }
   });
-  $('#btnAddPage')?.addEventListener('click', addPage);
+  $('#btnAddPage')?.addEventListener('click', () => addPage());
   $('#btnExportAll')?.addEventListener('click', exportAllPages);
   $('#btnAiPrompts').addEventListener('click', () => runAiPrompts());
   $('#btnAiSplit')?.addEventListener('click', runAiSplit);
@@ -2058,6 +2062,7 @@ function pagePlan() {
 async function runAiDecide() {
   const plot = $('#plot').value.trim();
   if (!plot) { toast('先写一段剧情吧'); $('#plot').focus(); return; }
+  state.pageSegment = null;
   saveLlm();
   const btn = $('#btnAiDecide');
   const restore = busyLabel(btn);
@@ -2094,12 +2099,10 @@ async function runAiDecide() {
     state.analysis = res.analysis;
     renderIntentChips(res.analysis);
     await selectTemplate(res.decision.pick);
-    // selectTemplate 只在模板不一致时清空 AI 结果，这里再兜一次
-    state.aiPlan = res.plan;
+    // selectTemplate 只在模板不一致时清空 AI 结果，这里再兜一次（顺带作废它发出的规则重算）
     state.aiDecision = res.decision;
+    installPlan(res.plan, { ai: true });
     renderAiResult(res);
-    renderScript();
-    renderSlotPanel();
     activateTab('script');
     toast(`AI 选定：${res.decision.pickName}`);
   } catch (e) {
@@ -2134,6 +2137,7 @@ async function runMatch() {
   const plot = $('#plot').value.trim();
   if (!plot) { toast('先写一段剧情吧（哪怕两句话）'); $('#plot').focus(); return; }
   state.plot = plot;
+  state.pageSegment = null;   // 从剧情框匹配：这一页的原文就是剧情框里的字
   const btn = $('#btnMatch');
   setBusy(btn, true);
   btn.querySelector('span').textContent = '匹配中…';
@@ -2213,13 +2217,17 @@ async function refreshScript(force = false) {
     renderScript(); renderSlotPanel();
     return;
   }
-  const plot = $('#plot').value.trim();  // 空文本交给服务端：用模板自身戏路当骨架
+  // 全自动切出来的页用它自己那段原文；其余用剧情框（空文本交给服务端：用模板自身戏路当骨架）
+  const plot = state.pageSegment || $('#plot').value.trim();
+  const seq = ++planSeq;
   try {
     const res = await api.plan({
       plot,
       templateId: state.tpl.id,
       pageWidth: state.exportWidth,
     });
+    // 等结果的这段时间里换了页 / 装进了别的分镜表（AI 切分、换页恢复）：这份已经过期
+    if (seq !== planSeq) return;
     if (res.error) throw new Error(res.error);
     attachSuggestions(plot, res?.pages?.[0]?.plan);
     state.plan = res;
@@ -2228,6 +2236,33 @@ async function refreshScript(force = false) {
   } catch (e) {
     $('#scriptHint').textContent = '分镜表生成失败：' + e.message;
   }
+}
+
+/**
+ * 把一页的分镜表装进来（全自动逐页、换页恢复都走这里），同时作废还在路上的规则重算——
+ * 以前换页会按剧情框重算一遍：全自动跑完翻回前面的页，分镜表全变成同一份（或者空的）。
+ */
+let planSeq = 0;
+function installPlan(plan, { ai = false, segment } = {}) {
+  planSeq++;
+  if (segment !== undefined) state.pageSegment = segment || null;
+  if (!plan) { state.aiPlan = null; state.plan = null; renderScript(); renderSlotPanel(); return; }
+  if (ai) { state.aiPlan = plan; state.plan = null; }
+  else {
+    state.aiPlan = null;
+    state.plan = { pages: [{ pageIndex: state.pageIdx + 1, segment: state.pageSegment || '', analysis: null, templateScore: null, plan }] };
+  }
+  renderScript();
+  renderSlotPanel();
+}
+
+/** 这一页的分镜表存进页快照：有内容才存（只有模板默认节拍的空表换回来时现算就行） */
+function snapshotPlan() {
+  const plan = pagePlan();
+  if (!plan || !state.tpl || plan.template?.id !== state.tpl.id) return null;
+  if (!plan.panels?.some((p) => p.content || p.dialogue)) return null;
+  const ai = (state.aiPlan === plan) || plan.panels.some((p) => p.beatId === 'ai');
+  return { ai, plan };
 }
 
 function renderScript() {
@@ -2396,7 +2431,12 @@ function currentPageSnapshot() {
   return {
     // 页 id 必须带下去：图片是按 `img:<页id>` 单独存的，丢了 id 就每次都重写图片
     id: state.pages[state.pageIdx]?.id || undefined,
+    // 页名也要带：以前快照里没有，改过的名字一换页就丢了
+    name: state.pages[state.pageIdx]?.name || undefined,
     tplId: state.tpl?.id || 'ref-4band-2col',
+    // 这一页自己的原文和分镜表（全自动每页切的那段）：换页回来照原样显示，不按剧情框重算
+    segment: state.pageSegment || null,
+    plan: snapshotPlan(),
     images: { ...state.images },
     bubbles: state.bubbles.map((b) => ({ ...b })),
     lines: { ...state.lines },
@@ -2440,7 +2480,7 @@ async function switchPage(i) {
   savePage();
   state.pageIdx = i;
   const pg = state.pages[i];
-  await selectTemplate(pg.tplId, { keepImages: false });
+  await selectTemplate(pg.tplId, { keepImages: false, plan: pg.plan || null, segment: pg.segment || null });
   // 这一页可能改过画幅：selectTemplate 已把 base 换成原模板，这里重排回来
   if (pg.size) {
     const sz = pg.size;
@@ -2465,13 +2505,14 @@ async function switchPage(i) {
   queueSave();
 }
 
-async function addPage() {
+async function addPage(opts = {}) {
   if (!state.tpl) return;
   savePage();
-  const copyTpl = state.tpl.id;
-  state.pages.push({ tplId: copyTpl, images: {}, bubbles: [], lines: {} });
+  // 全自动逐页加页时给出这一页自己的版式和原文；手点「加一页」就照抄当前版式
+  const tplId = opts.tplId || state.tpl.id;
+  state.pages.push({ tplId, images: {}, bubbles: [], lines: {}, segment: opts.segment || null, ...(opts.name ? { name: opts.name } : {}) });
   await switchPage(state.pages.length - 1);
-  toast('已加一页（同一套版式，空图）');
+  if (!opts.silent) toast('已加一页（同一套版式，空图）');
   queueSave();
 }
 
@@ -2750,7 +2791,7 @@ function copyShapePrefix() {
 
 async function runAiSplit() {
   if (!state.tpl) { toast('先选一套版式'); return; }
-  const plot = $('#plot').value.trim();
+  const plot = state.pageSegment || $('#plot').value.trim();
   if (!plot) { toast('先在左栏粘贴源文本'); return; }
   const btn = $('#btnAiSplit');
   const restore = busyLabel(btn);
@@ -2773,10 +2814,8 @@ async function runAiSplit() {
     }
     // AI 的切分结果就是这一页的分镜。注意 aiPlan 必须是 plan 本身（带 template / panels）：
     // 以前包了一层 {template, plan}，pagePlan() 拿到的是没有 panels 的外壳 → 分镜表和小框都是空的
-    state.aiPlan = res.plan;
     state.aiDecision = null;
-    renderScript();
-    renderSlotPanel();
+    installPlan(res.plan, { ai: true });
     const miss = res.quality?.missing?.length || 0;
     $('#scriptHint').textContent = `${state.tpl.name} · 已切好 ${res.applied}/${res.total} 格`
       + (miss ? (PURE ? ` · ${miss} 格模型没给（先用规则节拍顶上）` : ` · ${miss} 格模型没给（可用「AI 优化提示词」补）`) : '')
@@ -2798,7 +2837,7 @@ async function runAiSplit() {
  */
 async function runAiPrompts({ silent = false } = {}) {
   if (!state.tpl) { if (silent) throw new Error('还没有版式'); toast('先选一套版式'); return null; }
-  const plot = $('#plot').value.trim();
+  const plot = state.pageSegment || $('#plot').value.trim();
   saveLlm();
   const btn = $('#btnAiPrompts');
   const restore = busyLabel(btn);
@@ -2821,10 +2860,7 @@ async function runAiPrompts({ silent = false } = {}) {
       const err = Object.assign(new Error(res.error || res.code || '优化失败'), { code: res.code, hint: res.hint });
       throw err;
     }
-    if (state.aiPlan && state.aiPlan.template?.id === state.tpl.id) state.aiPlan = res.plan;
-    else state.plan = { pages: [{ pageIndex: 1, segment: plot, analysis: null, templateScore: null, plan: res.plan }] };
-    renderScript();
-    renderSlotPanel();
+    installPlan(res.plan, { ai: !!(state.aiPlan && state.aiPlan.template?.id === state.tpl.id) });
     $('#scriptHint').textContent = `${state.tpl.name} · ${res.applied}/${res.total} 格已 AI 优化${res.globalNotes ? ' · ' + res.globalNotes : ''}`;
     if (!silent) toast(`AI 优化完成：${res.applied}/${res.total} 格`);
     return res;
@@ -3324,7 +3360,7 @@ function syncSecSummary() {
 /* 模块共享的核心能力（见 ctx.mjs：功能模块从这里取，不直接 import app.js，免得成环） */
 Object.assign(app, {
   queueSave, renderStage, renderSlotPanel, renderBubbles, renderScript, renderCands, refreshScript, refreshSlotImage,
-  savePage, switchPage, addPage, selectTemplate, fetchTemplate, pagePlan, candsOf, applyCand, applyCandAndEdit,
+  savePage, switchPage, addPage, selectTemplate, fetchTemplate, pagePlan, installPlan, renderPageTabs, candsOf, applyCand, applyCandAndEdit,
   slotAt, pagePoint, putImage, generateSlotImage, aiWriteLines, runAiPrompts, exportPNG, syncZoomSlider, toggleShortcuts,
   addBubble, selectedBubble, duplicateBubble, deleteBubble,
   activateTab, currentPlanPanel, activeCharPayload, toast,

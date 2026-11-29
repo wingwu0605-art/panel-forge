@@ -1948,3 +1948,12 @@ AI 分镜已收起（随时可以再打开）	AI storyboarding hidden (you can b
 全文约 {#0} 页的量	About {0} pages of text	Sekitar {0} halaman teks	全文で約 {0} ページ分
 一页放不下这么多字：整章分镜请用顶栏「自动 → 分镜自动」	Too much text for one page: for a whole chapter use Auto → Auto storyboard in the top bar	Terlalu banyak teks untuk satu halaman: untuk satu bab penuh pakai Otomatis → Papan cerita otomatis di bilah atas	1 ページには入りきりません。章ごとコマ割りするなら上部の「自動 → コマ割り自動」を使ってください
 已载入最匹配的分镜：{0}。这段约 {#1} 页的量，整章请用顶栏「自动 → 分镜自动」	Loaded the best-matching layout: {0}. This text is about {1} pages long; for a whole chapter use Auto → Auto storyboard in the top bar	Tata letak paling cocok dimuat: {0}. Teks ini sekitar {1} halaman; untuk satu bab penuh pakai Otomatis → Papan cerita otomatis di bilah atas	いちばん合うコマ割りを読み込みました：{0}。この文章は約 {1} ページ分あります。章ごとなら上部の「自動 → コマ割り自動」を使ってください
+环境交代	Setting the scene	Membangun suasana	状況説明
+突发	Sudden turn	Kejadian mendadak	急転
+对白	Dialogue	Dialog	台詞
+细节	Detail	Detail	ディテール
+叙述	Narration	Narasi	語り
+选到「{0}」（{#1} 格）：这一页 {#2} 个镜头 → 想要约 {#3} 格	Picked “{0}” ({1} panels): this page has {2} shots → aiming for about {3} panels	Dipilih “{0}” ({1} panel): halaman ini punya {2} adegan → target sekitar {3} panel	「{0}」を選択（{1} コマ）：このページは {2} カット → 目安は約 {3} コマ
+选了 {#0} 格	chose {0} panels	memilih {0} panel	{0} コマを選択
+选了 {#0} 格（{#1} 格留给无字的反应 / 停顿）	chose {0} panels ({1} left for silent reactions / pauses)	memilih {0} panel ({1} untuk reaksi / jeda tanpa teks)	{0} コマを選択（{1} コマはセリフなしの反応・間に）
+原文落格 {#0}%	text-to-panel fit {0}%	kecocokan teks ke panel {0}%	原文の割り当て {0}%

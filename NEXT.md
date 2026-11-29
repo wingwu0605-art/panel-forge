@@ -90,6 +90,8 @@ node scripts/perf-bench.mjs     # 拖动性能赛跑：灌 N 张图 → 合成�
 | `lib/library.mjs` | 总装：精选载入即算几何，扩展是「懒模板」（`slots` 是 getter，第一次读才展开并缓存）· `meta()` / `slim()` / `COUNTS` |
 | `scripts/gen-library.mjs` · `scripts/libgen/` | 扩展模板生成器：`beats`（戏路→节拍→格子轻重）· `grammar`（各家版面语法）· `quality`（体检 + 去重指纹）· `label`（景别 / 标签 / 戏路 / 名字 / 说明）· `rng`（固定种子）|
 | `lib/align.mjs` | 节拍 ↔ 格子对齐（`matcher.mjs` 和生成器共用；放单独文件是为了生成器不必加载整个模板库）|
+| `lib/board.mjs` | **规则分镜**：原文 → 镜头单元（去标题、按句切、判戏：环境交代 / 动作 / 突发 / 反应 / 对白 / 细节 / 内心 / 叙述）→ 动态规划按景别 / 格子大小 / 字数分进每格（最多留 1 格无字）；`desiredPanels` 给挑版式用 |
+| `matcher.pickPageTemplate` · `chapterContext` · `notePagePick` | **逐页挑版式**：全自动和 `planStory` 用。画风 / 阅读方向 / 画幅第 1 页定、全章跟着走；用过的不再用；和上一页同骨架扣分 |
 | `lib/sheet-page.mjs` | 全部模板一览页（`/api/sheet` 与静态版 `sheet.html` 同一个页面，浏览器里分批画）|
 | `lib/matcher.mjs` | 规则引擎 + `buildPlan()`（**提示词就是这里拼的**）|
 | `lib/shapes.mjs` | 10 类格子形状 → `prefixEn/prefixZh/suffixEn/suffixZh` |
@@ -353,6 +355,10 @@ K 的原话：「帮我扩张我们的漫画模板库，让每一种模板都能
   别在媒体查询里直接写整条 `grid-template-columns`（会把「收起」顶掉）
 - **触屏双击 = 进编辑页，鼠标双击 = 选图**：手机浏览器双击后会补发 `dblclick`，`onCanvasDblClick` 只认鼠标
 - **选中 / 悬停不走整页重绘**：`patchHighlight()` 只改高亮层；所以「改了内容」必须自己调 `queueSave()`，别指望下一次重绘顺手存
+- **每一页的分镜表存在页快照里**（`segment` 这一页的原文、`plan` 这一页的分镜表、`name`）。换页 / 恢复草稿走
+  `selectTemplate(id, { plan, segment })` 装回来；别在换页时按剧情框重算（以前就是这么把全自动的几页弄成同一份的）。
+  `refreshScript` 发出去的规则重算带序号（`planSeq`），回来时这一页已经装了别的分镜表就作废——新加改分镜表的地方都走 `installPlan`
+- **格子 id 必须唯一**：图片 / 台词 / 分镜都按 id 存。插入格以前因为 `makeSlot` 少传编号全叫 p1（644 套中招），`validate.mjs` 现在会拦
 - **「要几格」只认指令式写法**（`explicitPanelCount`）：小说正文里「一格一格」「退了一格」是量词。
   新增说法时先在 `test-units` 的「长篇原文」一节里加正例和反例，别回到「出现『N格』就算」
 - **分页用 `splitTextIntoPages`（按累计字数切）**：全自动和 `planStory` 共用，保证不丢字、每页有内容；别再各写一套
