@@ -2484,6 +2484,71 @@ const scenarios = [
   },
 
   {
+    name: 'fab-overlap',
+    title: '㉝ 右下角「一键生成」不再压住气泡素材库 / 页条 / 提示条',
+    async run(page, shot, { check }) {
+      await page.viewport(1440, 900);
+      await page.goto('/?perf=1&fresh=1&tpl=jp-shonen-3tier&slot=p1');
+      await page.ready();
+
+      const out = await page.evaluate(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const R = (sel) => {
+          const el = document.querySelector(sel);
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height), display: cs.display };
+        };
+        const hit = (a, b) => {
+          if (!a || !b || !a.w || !b.w) return 0;
+          const w = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+          const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+          return w > 0 && h > 0 ? Math.round(w * h) : 0;
+        };
+        const res = {};
+        document.querySelector('#autoSeg button[data-auto="story"]').click();
+        await wait(450);
+
+        const fab = R('#fabStack');
+        const grid = R('#bubGrid');
+        const pageBar = R('.page-bar');
+        const foot = R('.stage-foot');
+        const stage = R('.stage');
+        const rail = R('#railRight');
+        res.fab = fab;
+        res.grid = grid;
+        res.overlap = { grid: hit(fab, grid), pageBar: hit(fab, pageBar), foot: hit(fab, foot), rail: hit(fab, rail) };
+        res.insideStage = !!(fab && stage && fab.t >= stage.t && fab.b <= stage.b + 1);
+
+        // 编辑视图（手机上就是气泡抽屉所在的视图）→ 按钮必须不显示
+        document.querySelector('#tabbar button[data-view="edit"]').click();
+        await wait(500);
+        res.edit = { view: document.body.dataset.view, display: getComputedStyle(document.querySelector('#fabStack')).display };
+
+        // 切回画布 → 应该回来，且仍在画布区内
+        document.querySelector('#tabbar button[data-view="canvas"]').click();
+        await wait(500);
+        res.back = { view: document.body.dataset.view, fab: R('#fabStack') };
+        res.backInside = !!(res.back.fab && res.back.fab.w > 0 && res.back.fab.b <= stage.b + 1);
+        return res;
+      })()`);
+
+      check('桌面：一键生成按钮不再压住气泡素材库（原来盖住 2 个缩略图）',
+        out.overlap.grid === 0 && out.overlap.rail === 0 && out.grid && out.grid.w > 0,
+        `重叠面积 ${out.overlap.grid}px² · 气泡栏 ${out.grid ? out.grid.w + 'px 宽' : '无'}`);
+      check('桌面：按钮不再压住页条与底部提示条', out.overlap.pageBar === 0 && out.overlap.foot === 0,
+        `页条 ${out.overlap.pageBar}px² · 提示条 ${out.overlap.foot}px²`);
+      check('桌面：按钮仍贴在画布区里（没被挤到屏幕外或别的栏里）', out.insideStage === true,
+        out.fab ? `${out.fab.l},${out.fab.t} → ${out.fab.r},${out.fab.b}` : '无');
+      check('编辑视图（气泡抽屉）里不显示这两个悬浮按钮', out.edit.display === 'none', out.edit.display);
+      check('切回画布视图后按钮回来、且仍在画布区内', out.back.view === 'canvas' && out.back.fab && out.back.fab.display !== 'none' && out.backInside === true,
+        `display=${out.back.fab ? out.back.fab.display : '-'} inside=${out.backInside}`);
+      await shot('fab-overlap');
+    },
+  },
+
+  {
     name: 'mobile-scroll',
     title: '㉜ 手机：剧情视图能上下滚 + 缩放条不跑到左上角 + 加减按钮方向对',
     async run(page, shot, { check }) {

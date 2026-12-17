@@ -117,6 +117,7 @@ export function setAutoMode(mode, opts = {}) {
   }
   const stack = $('#fabStack');
   if (stack) stack.classList.toggle('hidden', m === 'off');
+  app.syncFabPos();   // 刚显示出来时舞台尺寸才是可量的
   if (!opts.silent) store.set(AUTO_KEY, m === 'off' ? null : m);
 }
 

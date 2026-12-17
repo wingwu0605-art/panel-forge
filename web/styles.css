@@ -2070,6 +2070,13 @@ body[data-shell] .bubble-dock{
 .fab .fab-txt b{display:block;font-size:13px;color:var(--label);font-weight:600}
 .fab-all{background:color-mix(in srgb,var(--tint) 14%,var(--bg-elev))}
 .fab-all .fab-ico{color:var(--tint)}
+/* 一键生成按钮只在画布视图出现；桌面把 right 换成右栏宽 → 落在舞台列右下角，
+   不再压住右栏底部的「气泡」素材库（那正是用户截图里的重叠）。
+   底部偏移由 syncFabPos() 量 .stage 的底边写入（见 app.js），顺带让开页条 / 提示条。 */
+body:not([data-view="canvas"]) .fab-stack{display:none !important}
+@media (min-width:1025px){
+  .fab-stack{right:calc(var(--rail-w-right, 360px) + 16px)}
+}
 
 /* 危险确认弹窗内部 */
 .danger-body{font-size:13px;line-height:1.65}

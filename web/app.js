@@ -185,6 +185,12 @@ async function init() {
   if (PURE) pureCopy();
   bindInboxUI();
   bindSlotZoom();
+  // 右下角悬浮按钮跟着画布区走：窗口缩放、视图切换（.stage 高度变了）、手机转屏
+  window.addEventListener('resize', syncFabPos);
+  if (window.ResizeObserver) {
+    const stageEl = document.querySelector('.stage');
+    if (stageEl) new ResizeObserver(() => syncFabPos()).observe(stageEl);
+  }
   initPaint();
   installRails();
   installAutosave();
@@ -905,6 +911,22 @@ window.__pfSize = () => ({
   slots: (state.tpl?.slots || []).map((s) => ({ id: s.id, x: s.x, y: s.y, w: s.w, h: s.h })),
 });
 
+/**
+ * 让右下角的两个「一键生成」按钮贴住「画布区」的右下角：
+ *   · 桌面不再压住右栏底部的气泡素材库（以前 fixed bottom-right 直接盖住两颗缩略图）
+ *   · 也不再压住它下面的页条 / 提示条（手机上还有 tabbar，直接量 .stage 的底边最省事）
+ * 仅画布视图显示（其余视图由 CSS 隐藏）；调用点见 renderStage 末尾与 auto-mode 的 setAutoMode。
+ */
+function syncFabPos() {
+  const stack = $('#fabStack');
+  const stage = document.querySelector('.stage');
+  if (!stack || !stage) return;
+  if (document.body.dataset.view !== 'canvas') return;
+  const r = stage.getBoundingClientRect();
+  if (r.height < 40) return;
+  stack.style.bottom = Math.round(Math.max(10, window.innerHeight - r.bottom + 14)) + 'px';
+}
+
 function renderStage() {
   if (!state.tpl) return;
   if (rafPending) return;
@@ -975,6 +997,7 @@ function renderStage() {
         $('#stageFoot')?.classList.toggle('warn', state.hollow);
       }
     }
+    syncFabPos();
   });
 }
 
@@ -3363,7 +3386,7 @@ Object.assign(app, {
   savePage, switchPage, addPage, selectTemplate, fetchTemplate, pagePlan, installPlan, renderPageTabs, candsOf, applyCand, applyCandAndEdit,
   slotAt, pagePoint, putImage, generateSlotImage, aiWriteLines, runAiPrompts, exportPNG, syncZoomSlider, toggleShortcuts,
   addBubble, selectedBubble, duplicateBubble, deleteBubble,
-  activateTab, currentPlanPanel, activeCharPayload, toast,
+  activateTab, currentPlanPanel, activeCharPayload, toast, syncFabPos,
   /** 换语言：动态生成的块用当前语言重建 */
   rebuildLocalized() {
     renderList({ rebuild: true }); renderSlotPanel(); renderScript(); renderBubbles(); renderPageTabs(); renderCands(); renderChars();
